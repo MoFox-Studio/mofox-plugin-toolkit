@@ -13,7 +13,7 @@ import tomli_w
 _global_config: "MPDTConfig | None" = None
 
 # 默认市场 URL
-DEFAULT_MARKET_URL = "http://39.96.71.162/"
+DEFAULT_MARKET_URL = "https://market.mofox.chat/"
 
 # 默认 PyPI 源
 DEFAULT_PYPI_INDEX_URL = "https://pypi.org"

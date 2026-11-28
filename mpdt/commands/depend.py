@@ -301,7 +301,7 @@ def depend_search(
                         name = plugin.get("display_name", "")
                         version = plugin.get("latest_version", "N/A")
                         summary = plugin.get("summary", "")
-                        link = f"https://market.mofox-sama.com/plugins/{plugin_id}"
+                        link = f"https://market.mofox.chat/plugins/{plugin_id}"
                         
                         table.add_row(plugin_id, name, version, summary, link)
                     
@@ -397,7 +397,7 @@ def depend_info(
 [bold cyan]分类:[/bold cyan] {', '.join(plugin_info.get('categories', []))}
 [bold cyan]标签:[/bold cyan] {', '.join(plugin_info.get('tags', []))}
 [bold cyan]仓库:[/bold cyan] {plugin_info.get('repository_url', '')}
-[bold cyan]链接:[/bold cyan] https://market.mofox-sama.com/plugins/{dependency}
+[bold cyan]链接:[/bold cyan] https://market.mofox.chat/plugins/{dependency}
                 """.strip()
                 
                 console.print(Panel(info_text, title="插件信息"))
