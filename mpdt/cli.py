@@ -43,7 +43,7 @@ def plugin() -> None:
 
 @plugin.command("init")
 @click.argument("plugin_name", required=False)
-@click.option("--template", "-t", type=click.Choice(["basic", "action", "tool", "collection", "router", "plus_command", "event_handler", "full", "adapter", "chatter"]),
+@click.option("--template", "-t", type=click.Choice(["basic", "action", "tool", "command", "plus_command", "router", "event_handler", "full", "adapter", "chatter"]),
               default="basic", help="插件模板类型")
 @click.option("--author", "-a", help="作者名称")
 @click.option("--email", "-e", help="作者电子邮箱")
@@ -75,7 +75,7 @@ def plugin_init(ctx: click.Context, plugin_name: str | None, template: str,email
 
 
 @plugin.command("generate")
-@click.argument("component_type", type=click.Choice(["action", "tool", "collection", "event", "adapter", "plus-command", "router", "chatter", "service", "config"]), required=False)
+@click.argument("component_type", type=click.Choice(["action", "tool", "command", "plus-command", "plus_command", "event_handler", "event", "adapter", "router", "chatter", "service", "config"]), required=False)
 @click.argument("component_name", required=False)
 @click.argument("path", type=click.Path(), required=False, default=".")
 @click.option("--description", "-d", help="组件描述")

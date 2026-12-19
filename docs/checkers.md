@@ -98,7 +98,7 @@ class MyFixer(BaseFixer):
 修复类属性相关的问题。
 
 **可修复的问题：**
-- 插件类缺失的属性（plugin_name、plugin_description、plugin_version）
+- 插件类缺失的 `plugin_name` 属性（版本/描述/作者等元数据由 `manifest.json` 管理，不再自动补全）
 - 组件类缺失的必需属性
 
 ### MethodFixer

@@ -108,8 +108,16 @@ class ConfigValidator(BaseValidator):
                 for statement in cls.body.body:
                     if isinstance(statement, cst.SimpleStatementLine):
                         for node in statement.body:
-                            # 查找 configs = [...]
-                            if isinstance(node, cst.Assign):
+                            # 查找 configs = [...] 或 configs: list[...] = [...]
+                            if isinstance(node, cst.AnnAssign):
+                                if isinstance(node.target, cst.Name) and node.target.value == "configs":
+                                    if isinstance(node.value, cst.List):
+                                        names = []
+                                        for element in node.value.elements:
+                                            if isinstance(element, cst.Element) and isinstance(element.value, cst.Name):
+                                                names.append(element.value.value)
+                                        return names
+                            elif isinstance(node, cst.Assign):
                                 for target in node.targets:
                                     if isinstance(target.target, cst.Name) and target.target.value == "configs":
                                         # 提取列表中的类名

@@ -13,7 +13,7 @@ from typing import Any
 from mofox_wire import CoreSink, MessageEnvelope
 
 from src.app.plugin_system.api.log_api import get_logger
-from src.core.components.base import BaseAdapter
+from src.core.components.base import BaseAdapter, PlatformSendResult
 
 logger = get_logger(__name__)
 
@@ -27,11 +27,8 @@ class {class_name}(BaseAdapter):
 
     name = "{component_name}"
     adapter_version = "1.0.0"
-    adapter_author = "{author}"
     description = "{description}"
     platform = "your_platform"  # 平台标识（如 qq, wechat 等）
-
-    run_in_subprocess = False  # 是否在子进程中运行
 
     def __init__(self, core_sink: CoreSink, plugin):
         """初始化适配器
@@ -91,18 +88,23 @@ class {class_name}(BaseAdapter):
             logger.error(f"消息转换失败: {{e}}")
             return None
 
-    async def _send_platform_message(self, envelope: MessageEnvelope) -> None:
+    async def _send_platform_message(self, envelope: MessageEnvelope) -> PlatformSendResult:
         """
         将 MessageEnvelope 转换为平台消息并发送
 
         Args:
             envelope: MessageEnvelope 对象
+
+        Returns:
+            PlatformSendResult: 发送结果，包含成功/失败状态与平台消息 ID
         """
         try:
             # TODO: 实现消息发送逻辑
             logger.info(f"发送消息: {{envelope}}")
+            return PlatformSendResult(success=True)
         except Exception as e:
             logger.error(f"发送消息失败: {{e}}")
+            return PlatformSendResult(success=False, error=str(e))
 
     async def get_bot_info(self) -> dict[str, Any]:
         """获取 Bot 信息

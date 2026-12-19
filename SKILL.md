@@ -52,9 +52,8 @@ mpdt plugin init [PLUGIN_NAME] [选项]
   - `tool` - 包含 Tool 组件示例
   - `chatter` - 包含 Chatter 组件
   - `adapter` - 包含 Adapter 组件
-  - `collection` - 包含 Collection 组件
+  - `command` - 包含 Command 组件
   - `router` - 包含 Router 组件（HTTP 路由）
-  - `plus_command` - 包含增强命令组件
   - `event_handler` - 包含 EventHandler 组件
   - `full` - 包含所有组件类型示例
 - `--author, -a <NAME>`：作者名称
@@ -104,9 +103,8 @@ mpdt plugin generate [COMPONENT_TYPE] [COMPONENT_NAME] [PATH] [选项]
   - `tool` - LLM 可查询的工具
   - `chatter` - 对话智能核心
   - `adapter` - 平台通信适配器
-  - `collection` - Action/Tool 集合
-  - `event` - 事件订阅处理器
-  - `plus-command` - 命令处理器
+  - `command` - 命令处理器（兼容旧别名 `plus_command` / `plus-command`）
+  - `event_handler` - 事件订阅处理器（兼容旧别名 `event`）
   - `router` - FastAPI HTTP 路由
   - `service` - 跨插件服务接口
   - `config` - 配置定义

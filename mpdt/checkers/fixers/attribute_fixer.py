@@ -25,8 +25,9 @@ class AttributeFixer(BaseFixer):
         Returns:
             bool: 是否可以修复
         """
-        # 插件类属性
-        if any(attr in issue.message for attr in ["plugin_name", "plugin_description", "plugin_version"]):
+        # 插件类属性：仅自动补全 plugin_name
+        # 版本/描述/作者等元数据已迁移到 manifest.json，不应再写入插件类
+        if "plugin_name" in issue.message:
             if "缺少" in issue.message or "未定义" in issue.message:
                 return True
 
@@ -62,16 +63,13 @@ class AttributeFixer(BaseFixer):
         Args:
             issue: 验证问题
         """
-        # 插件类属性
-        if any(attr in issue.message for attr in ["plugin_name", "plugin_description", "plugin_version"]):
-            match = re.search(r"(plugin_name|plugin_description|plugin_version)", issue.message)
-            if match:
-                attr_name = match.group(1)
-                plugin_file = self.plugin_path / "plugin.py"
-                if plugin_file.exists():
-                    plugin_name = self.plugin_path.name
-                    default_value = self._get_default_value_for_plugin_attribute(attr_name, plugin_name)
-                    self._add_class_attribute(plugin_file, attr_name, issue, class_name=None, default_value=default_value)
+        # 插件类属性（仅 plugin_name）
+        if "plugin_name" in issue.message:
+            plugin_file = self.plugin_path / "plugin.py"
+            if plugin_file.exists():
+                plugin_name = self.plugin_path.name
+                default_value = self._get_default_value_for_plugin_attribute("plugin_name", plugin_name)
+                self._add_class_attribute(plugin_file, "plugin_name", issue, class_name=None, default_value=default_value)
 
         # 组件类属性
         elif "缺少必需的类属性" in issue.message:
@@ -162,11 +160,8 @@ class AttributeFixer(BaseFixer):
         """
         defaults = {
             "plugin_name": f'"{plugin_name}"',
-            "plugin_description": f'"{plugin_name} 插件"',
-            "plugin_version": '"1.0.0"',
-            "plugin_author": '"Your Name"',
             "configs": "[]",
-            "dependent_components": "[]",
+            "dependencies": "[]",
         }
         return defaults.get(attr_name, '""')
 
@@ -190,7 +185,6 @@ class AttributeFixer(BaseFixer):
             "agent_name",
             "prompt_name",
             "chatter_name",
-            "collection_name",
             "service_name",
             "router_name",
             "config_name",
@@ -206,7 +200,6 @@ class AttributeFixer(BaseFixer):
             "agent_description",
             "prompt_description",
             "chatter_description",
-            "collection_description",
             "service_description",
             "router_description",
             "config_description",

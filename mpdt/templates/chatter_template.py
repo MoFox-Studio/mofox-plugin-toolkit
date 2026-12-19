@@ -11,7 +11,15 @@ Created at: {date}
 
 from typing import AsyncGenerator
 
-from src.core.components.base import BaseChatter, Wait, Success, Failure, ChatterResult
+from src.app.plugin_system.api import send_api
+from src.core.components.base import (
+    BaseChatter,
+    Wait,
+    WaitResumeEvent,
+    Success,
+    Failure,
+    ChatterResult,
+)
 from src.core.components.types import ChatType
 from src.kernel.logger import get_logger
 
@@ -41,7 +49,7 @@ class {class_name}(BaseChatter):
     # 支持的聊天类型（私聊/群聊/所有）
     chat_type: ChatType = ChatType.ALL
 
-    async def execute(self) -> AsyncGenerator[ChatterResult, None]:
+    async def execute(self) -> AsyncGenerator[ChatterResult, WaitResumeEvent | None]:
         """
         执行聊天器的主要逻辑。
 
@@ -57,9 +65,8 @@ class {class_name}(BaseChatter):
         try:
             logger.info(f"[{{self.name}}] 开始执行")
 
-            # 获取并刷新未读消息
-            unreads_json, unread_messages = await self.fetch_and_flush_unreads(
-                format_as_group=True,
+            # 获取未读消息（不修改上下文）
+            unreads_json, unread_messages = await self.fetch_unreads(
                 time_format="%H:%M"
             )
 
@@ -67,6 +74,9 @@ class {class_name}(BaseChatter):
                 logger.debug(f"[{{self.name}}] 无未读消息，等待新消息")
                 yield Wait(time=None)  # 等待新消息
                 return
+
+            # 将已读取的未读消息移入历史，避免重复处理
+            await self.flush_unreads(unread_messages)
 
             logger.info(f"[{{self.name}}] 处理 {{len(unread_messages)}} 条未读消息")
 
@@ -89,11 +99,8 @@ class {class_name}(BaseChatter):
             # 构建响应
             response = f"收到消息: {{message_text}}"
             
-            # 发送响应（需要使用 chat_stream.send 方法）
-            from src.core.managers import get_stream_manager
-            stream_manager = get_stream_manager()
-            chat_stream = await stream_manager.get_or_create_stream(self.stream_id)
-            await chat_stream.send(response)
+            # 通过 send_api 发送响应到当前聊天流
+            await send_api.send_text(response, self.stream_id)
 
             # 返回成功结果
             yield Success(

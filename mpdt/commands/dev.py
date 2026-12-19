@@ -190,7 +190,7 @@ DISCOVERY_PORT: int = 12318
                 panel.append("✓ 主程序已启动（新窗口）")
             else:
                 # Linux/Mac
-                shell_cmd = f"cd {self.mofox_path} && uv run bot.py"
+                shell_cmd = f"cd {self.mofox_path} && uv run main.py"
                 print_colored("命令: 使用 Python 启动", dim=True)
 
                 if sys.platform == "darwin":

@@ -11,7 +11,7 @@ Created at: {date}
 
 from src.app.plugin_system.api.log_api import get_logger
 from src.core.components.base import BaseCommand
-from src.core.components.decorators import cmd_route
+from src.core.components.base.command import cmd_route
 
 logger = get_logger(__name__)
 

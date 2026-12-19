@@ -10,7 +10,6 @@ import questionary
 
 from mpdt.templates import prepare_component_context
 from mpdt.utils.color_printer import (
-    console,
     print_colored,
     print_empty_line,
     print_error,
@@ -19,6 +18,7 @@ from mpdt.utils.color_printer import (
     print_success,
     print_warning,
 )
+from mpdt.utils.component_types import COMPONENT_DIR_MAP, normalize_component_type
 from mpdt.utils.file_ops import (
     ensure_dir,
     safe_write_file,
@@ -32,32 +32,17 @@ from mpdt.utils.managers.manifest_manager import ManifestManager
 # 常量定义
 # =============================================================================
 
-# 组件类型到目录名的映射(统一管理)
-COMPONENT_DIR_MAP = {
-    "action": "actions",
-    "tool": "tools",
-    "plus_command": "plus_command",
-    "event": "events",
-    "adapter": "adapters",
-    "chatter": "chatters",
-    "router": "routers",
-    "service": "services",
-    "config": "configs",
-    "collection": "collections",
-}
-
-# 组件类型到模板 key 的映射
+# 组件类型到模板 key 的映射（Neo-MoFox 规范组件类型）
 COMPONENT_TYPE_MAP = {
     "action": "action",
     "tool": "tool",
-    "event": "event",
+    "command": "command",
+    "event_handler": "event_handler",
     "adapter": "adapter",
-    "plus_command": "plus_command",
     "chatter": "chatter",
     "router": "router",
     "service": "service",
     "config": "config",
-    "collection": "collection",
 }
 
 
@@ -121,8 +106,8 @@ def generate_component(
     # 确保组件名称为 snake_case
     component_name = to_snake_case(component_name)
 
-    # 标准化组件类型（命令行参数 plus-command -> plus_command）
-    normalized_type = component_type.replace("-", "_")
+    # 标准化组件类型（plus-command/plus_command -> command，event -> event_handler）
+    normalized_type = normalize_component_type(component_type)
 
     # 准备上下文
     git_info = GitManager.get_user_info()
@@ -187,10 +172,9 @@ def _interactive_generate() -> dict[str, Any]:
             choices=[
                 questionary.Choice("Action 组件", value="action"),
                 questionary.Choice("Tool 组件", value="tool"),
-                questionary.Choice("Collection 集合", value="collection"),
-                questionary.Choice("Event 事件", value="event"),
+                questionary.Choice("Event Handler 事件处理器", value="event_handler"),
                 questionary.Choice("Adapter 适配器", value="adapter"),
-                questionary.Choice("Plus Command 命令", value="plus-command"),
+                questionary.Choice("Command 命令", value="command"),
                 questionary.Choice("Chatter 聊天组件", value="chatter"),
                 questionary.Choice("Router 路由组件", value="router"),
                 questionary.Choice("Service 服务", value="service"),
@@ -533,46 +517,57 @@ class ComponentImportTransformer(cst.CSTTransformer):
         if self.component_added:
             return updated_node
 
-        # 检查是否已存在 config 属性
+        # 检查是否已存在 config/configs 属性
         new_body = []
         config_found = False
 
         for stmt in updated_node.body.body:
-            # 查找 config 类属性定义
+            # 查找 config/configs 类属性定义
             if isinstance(stmt, cst.SimpleStatementLine):
+                new_stmt_body = []
                 for assign in stmt.body:
+                    target_name: str | None = None
+                    value_node = None
+
                     if isinstance(assign, cst.AnnAssign) and isinstance(assign.target, cst.Name):
-                        if assign.target.value == "config":
-                            config_found = True
-                            # 检查是否已包含当前配置类
-                            if assign.value and isinstance(assign.value, cst.List):
-                                existing_elements = list(assign.value.elements)
-                                # 检查是否已存在
-                                has_class = any(
-                                    isinstance(elem.value, cst.Name) and elem.value.value == self.class_name
-                                    for elem in existing_elements
-                                )
-                                if not has_class:
-                                    # 添加新配置类
-                                    new_element = cst.Element(value=cst.Name(self.class_name))
-                                    existing_elements.append(new_element)
-                                    new_list = assign.value.with_changes(elements=existing_elements)
-                                    new_assign = assign.with_changes(value=new_list)
-                                    new_stmt_body = [new_assign if s is assign else s for s in stmt.body]
-                                    stmt = stmt.with_changes(body=new_stmt_body)
-                                    self.component_added = True
-                                else:
-                                    # 已存在，标记为已添加
-                                    self.component_added = True
+                        target_name = assign.target.value
+                        value_node = assign.value
+                    elif isinstance(assign, cst.Assign):
+                        for target in assign.targets:
+                            if isinstance(target.target, cst.Name):
+                                target_name = target.target.value
+                                break
+                        value_node = assign.value
+
+                    if target_name in ("configs", "config"):
+                        config_found = True
+                        if isinstance(value_node, cst.List):
+                            existing_elements = list(value_node.elements)
+                            has_class = any(
+                                isinstance(elem.value, cst.Name) and elem.value.value == self.class_name
+                                for elem in existing_elements
+                            )
+                            if not has_class:
+                                new_element = cst.Element(value=cst.Name(self.class_name))
+                                existing_elements.append(new_element)
+                                new_list = value_node.with_changes(elements=existing_elements)
+                                assign = assign.with_changes(value=new_list)
+                            self.component_added = True
+
+                    new_stmt_body.append(assign)
+
+                if new_stmt_body:
+                    stmt = stmt.with_changes(body=new_stmt_body)
+
             new_body.append(stmt)
 
-        # 如果找到 config 属性（无论是否更新）
-        if config_found:
-            if self.component_added:
-                return updated_node.with_changes(body=updated_node.body.with_changes(body=new_body))
-            else:
-                # 找到了 config 但没有更新，说明已存在
-                self.component_added = True
+        if not config_found:
+            # 插件类未声明 configs 时补充声明，避免新配置类未被注册
+            new_body.append(cst.parse_statement(f"configs = [{self.class_name}]\n"))
+            self.component_added = True
+
+        if config_found or self.component_added:
+            return updated_node.with_changes(body=updated_node.body.with_changes(body=new_body))
 
         return updated_node
 

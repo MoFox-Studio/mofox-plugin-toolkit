@@ -26,6 +26,7 @@ from mpdt.utils.color_printer import (
     print_success,
     print_tree,
 )
+from mpdt.utils.component_types import COMPONENT_DIR_MAP, normalize_template_type
 from mpdt.utils.file_ops import ensure_dir, safe_write_file, validate_plugin_name
 from mpdt.utils.license_generator import get_license_text
 from mpdt.utils.managers.manifest_manager import ALLOWED_CATEGORIES, ManifestManager
@@ -80,6 +81,9 @@ def init_plugin(
 
     # 此时 plugin_name 必定不为 None
     assert plugin_name is not None
+
+    # 规范化模板类型（plus_command -> command）
+    template = normalize_template_type(template)
 
     # 验证插件名称
     if not validate_plugin_name(plugin_name):
@@ -177,9 +181,8 @@ def _interactive_init() -> dict[str, Any]:
                 questionary.Choice("基础插件", value="basic"),
                 questionary.Choice("Action 插件", value="action"),
                 questionary.Choice("Tool 插件", value="tool"),
-                questionary.Choice("Collection 插件", value="collection"),
                 questionary.Choice("Router 插件", value="router"),
-                questionary.Choice("Plus_Command 插件", value="plus_command"),
+                questionary.Choice("Command 插件", value="command"),
                 questionary.Choice("Event Handler 插件", value="event_handler"),
                 questionary.Choice("完整插件", value="full"),
                 questionary.Choice("Adapter 插件", value="adapter"),
@@ -267,9 +270,8 @@ def _create_plugin_structure(
 
     for comp_type in [
         "actions",
-        "plus_command",
+        "commands",
         "tools",
-        "collections",
         "events",
         "configs",
         "services",
@@ -340,9 +342,6 @@ class {_to_pascal_case(plugin_name)}Plugin(BasePlugin):
     """
 
     plugin_name = "{plugin_name}"
-    plugin_version = "1.0.0"
-    plugin_author = "Your Name"
-    plugin_description = "{plugin_name} 插件"
     configs = [Config]
 
     def get_components(self) -> list[type]:
@@ -366,6 +365,8 @@ def _get_component_imports_and_list(template: str) -> tuple[str, str]:
     Returns:
         (导入语句, 组件类列表字符串)
     """
+    template = normalize_template_type(template)
+
     # 模板类型与组件配置的映射
     # (组件类型, 模块名, 类名, 目录名)
     template_components = {
@@ -380,13 +381,9 @@ def _get_component_imports_and_list(template: str) -> tuple[str, str]:
             ("config", "config", "Config", "configs"),
             ("tool", "example_tool", "ExampleTool", "tools"),
         ],
-        "collection": [
+        "command": [
             ("config", "config", "Config", "configs"),
-            ("collection", "example_collection", "ExampleCollection", "collections"),
-        ],
-        "plus_command": [
-            ("config", "config", "Config", "configs"),
-            ("plus_command", "example_command", "ExampleCommand", "plus_command"),
+            ("command", "example_command", "ExampleCommand", "commands"),
         ],
         "adapter": [
             ("config", "config", "Config", "configs"),
@@ -408,8 +405,7 @@ def _get_component_imports_and_list(template: str) -> tuple[str, str]:
             ("config", "config", "Config", "configs"),
             ("action", "example_action", "ExampleAction", "actions"),
             ("tool", "example_tool", "ExampleTool", "tools"),
-            ("collection", "example_collection", "ExampleCollection", "collections"),
-            ("plus_command", "example_command", "ExampleCommand", "plus_command"),
+            ("command", "example_command", "ExampleCommand", "commands"),
             ("event_handler", "example_event", "ExampleEvent", "events"),
             ("service", "example_service", "ExampleService", "services"),
         ],
@@ -578,13 +574,14 @@ def _build_components_tree(template: str) -> dict[str, list[str]] | list[str]:
     Returns:
         组件目录树结构
     """
+    template = normalize_template_type(template)
+
     # 初始化基础目录结构（所有模板都需要的基础目录）
     base_tree: dict[str, list[str]] = {
         "configs": ["__init__.py", "config.py"],
         "actions": ["__init__.py"],
-        "plus_command": ["__init__.py"],
+        "commands": ["__init__.py"],
         "tools": ["__init__.py"],
-        "collections": ["__init__.py"],
         "events": ["__init__.py"],
         "services": ["__init__.py"],
         "adapters": ["__init__.py"],
@@ -598,9 +595,8 @@ def _build_components_tree(template: str) -> dict[str, list[str]] | list[str]:
         return {
             "configs": ["__init__.py", "config.py"],
             "actions": ["__init__.py"],
-            "plus_command": ["__init__.py"],
+            "commands": ["__init__.py"],
             "tools": ["__init__.py"],
-            "collections": ["__init__.py"],
             "events": ["__init__.py"],
             "services": ["__init__.py"],
             "adapters": ["__init__.py"],
@@ -611,10 +607,8 @@ def _build_components_tree(template: str) -> dict[str, list[str]] | list[str]:
         base_tree["actions"].append("example_action.py")
     elif template == "tool":
         base_tree["tools"].append("example_tool.py")
-    elif template == "collection":
-        base_tree["collections"].append("example_collection.py")
-    elif template == "plus_command":
-        base_tree["plus_command"].append("example_command.py")
+    elif template == "command":
+        base_tree["commands"].append("example_command.py")
     elif template == "adapter":
         base_tree["adapters"].append("example_adapter.py")
     elif template == "chatter":
@@ -626,8 +620,7 @@ def _build_components_tree(template: str) -> dict[str, list[str]] | list[str]:
     elif template == "full":
         base_tree["actions"].append("example_action.py")
         base_tree["tools"].append("example_tool.py")
-        base_tree["collections"].append("example_collection.py")
-        base_tree["plus_command"].append("example_command.py")
+        base_tree["commands"].append("example_command.py")
         base_tree["events"].append("example_event.py")
         base_tree["services"].append("example_service.py")
 
@@ -649,10 +642,12 @@ def _generate_example_components(
     Args:
         components_dir: 组件目录
         plugin_name: 插件名称
-        template: 模板类型 (basic, action, tool, plus_command, full, adapter)
+        template: 模板类型 (basic, action, tool, command, event_handler, router, full, adapter, chatter)
         author: 作者
     """
     from mpdt.templates import get_component_template, prepare_component_context
+
+    template = normalize_template_type(template)
 
     # 模板类型与组件类型的映射
     template_component_map = {
@@ -665,13 +660,9 @@ def _generate_example_components(
             ("config", "config", "插件配置"),
             ("tool", "example_tool", "示例 Tool 组件"),
         ],
-        "collection": [
+        "command": [
             ("config", "config", "插件配置"),
-            ("collection", "example_collection", "示例 Collection 组件"),
-        ],
-        "plus_command": [
-            ("config", "config", "插件配置"),
-            ("plus_command", "example_command", "示例 PlusCommand 组件"),
+            ("command", "example_command", "示例 Command 组件"),
         ],
         "adapter": [
             ("config", "config", "插件配置"),
@@ -687,32 +678,16 @@ def _generate_example_components(
         ],
         "event_handler": [
             ("config", "config", "插件配置"),
-            ("event", "example_event", "示例 Event Handler 组件"),
+            ("event_handler", "example_event", "示例 Event Handler 组件"),
         ],
         "full": [
             ("config", "config", "插件配置"),
             ("action", "example_action", "示例 Action 组件"),
             ("tool", "example_tool", "示例 Tool 组件"),
-            ("collection", "example_collection", "示例 Collection 组件"),
-            ("plus_command", "example_command", "示例 PlusCommand 组件"),
-            ("event", "example_event", "示例 Event 组件"),
+            ("command", "example_command", "示例 Command 组件"),
+            ("event_handler", "example_event", "示例 Event Handler 组件"),
             ("service", "example_service", "示例 Service 组件"),
         ],
-    }
-
-    # 组件类型与目录名的映射
-    component_dir_map = {
-        "action": "actions",
-        "tool": "tools",
-        "collection": "collections",
-        "plus_command": "plus_command",
-        "event": "events",
-        "event_handler": "events",
-        "adapter": "adapters",
-        "service": "services",
-        "config": "configs",
-        "chatter": "chatters",
-        "router": "routers",
     }
 
     components_to_create = template_component_map.get(template, [])
@@ -735,7 +710,7 @@ def _generate_example_components(
             content = template_str.format(**context)
 
             # 确定目标目录
-            target_dir = components_dir / component_dir_map.get(comp_type, f"{comp_type}s")
+            target_dir = components_dir / COMPONENT_DIR_MAP.get(comp_type, f"{comp_type}s")
             if not target_dir.exists():
                 ensure_dir(target_dir)
                 safe_write_file(target_dir / "__init__.py", f'"""\n{comp_type.title()} 组件\n"""\n')

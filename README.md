@@ -36,8 +36,8 @@ mpdt plugin dev
 
 ### 核心功能
 
-- 🚀 **快速初始化** - 一键创建标准化的插件项目结构，支持 10 种模板（basic、action、tool、collection、router、plus_command、event_handler、full、adapter、chatter）
-- 🎨 **代码生成** - 快速生成 11 种组件类型（Action、Tool、Event、Adapter、Prompt、PlusCommand、Router、Chatter、Service、Config、Collection），始终生成异步方法
+- 🚀 **快速初始化** - 一键创建标准化的插件项目结构，支持 9 种模板（basic、action、tool、command、router、event_handler、full、adapter、chatter）
+- 🎨 **代码生成** - 快速生成 9 种组件类型（Action、Tool、Command、EventHandler、Adapter、Router、Chatter、Service、Config），始终生成异步方法
 - 🔍 **完整的静态检查系统** - 集成 8 层验证体系：
   - ✅ **结构检查** - 验证插件目录结构、必需文件和推荐文件
   - ✅ **元数据检查** - 检查 `manifest.json` 配置的完整性和正确性
@@ -118,10 +118,9 @@ mpdt plugin init my_plugin --author "Your Name" --license MIT
 - `basic` - 基础插件模板（最小化结构）
 - `action` - 包含 Action 组件的模板
 - `tool` - 包含 Tool 组件的模板
-- `collection` - 包含 Collection 组件的模板
+- `command` - 包含 Command 组件的模板
 - `router` - 包含 Router 组件的模板
-- `plus_command` - 包含 PlusCommand 组件的模板
-- `event_handler` - 包含 Event Handler 组件的模板
+- `event_handler` - 包含 EventHandler 组件的模板
 - `full` - 完整功能模板（包含多种组件示例）
 - `adapter` - 适配器模板（用于创建平台适配器）
 - `chatter` - 包含 Chatter 组件的模板
@@ -140,13 +139,12 @@ mpdt plugin generate action SendMessage --description "发送消息"
 # 生成 Tool 组件
 mpdt plugin generate tool MessageFormatter --description "消息格式化工具"
 
-# 生成 PlusCommand 组件（用于 Plus 系统）
-mpdt plugin generate plus-command CustomCommand --description "自定义 Plus 命令"
+# 生成 Command 组件（命令处理器）
+mpdt plugin generate command CustomCommand --description "自定义命令"
 
 # 生成其他组件
-mpdt plugin generate event MessageReceived --description "消息接收事件处理器"
+mpdt plugin generate event_handler MessageReceived --description "消息接收事件处理器"
 mpdt plugin generate adapter CustomAdapter --description "自定义适配器"
-mpdt plugin generate prompt SystemPrompt --description "系统提示词"
 mpdt plugin generate router MessageRouter --description "消息路由器"
 mpdt plugin generate chatter ChatHandler --description "对话处理器"
 mpdt plugin generate service DataService --description "数据服务"
@@ -156,14 +154,15 @@ mpdt plugin generate config PluginConfig --description "插件配置类"
 **支持的组件类型**：
 - `action` - Action 组件（用于执行具体操作）
 - `tool` - Tool 组件（可供 AI 调用的工具）
-- `event` - Event Handler 组件（事件处理器）
+- `command` - Command 组件（命令处理器）
+- `event_handler` - EventHandler 组件（事件处理器）
 - `adapter` - Adapter 组件（平台适配器）
-- `prompt` - Prompt 组件（提示词模板）
-- `plus-command` - PlusCommand 组件（Plus 系统命令）
 - `router` - Router 组件（路由器）
 - `chatter` - Chatter 组件（对话处理器）
 - `service` - Service 组件（服务类）
 - `config` - Config 组件（配置类）
+
+> 旧别名 `plus_command` / `plus-command` 会自动映射为 `command`，`event` 会自动映射为 `event_handler`。
 
 **注意**：所有生成的组件方法都是异步的（async），符合 Neo-MoFox 的异步架构。
 
@@ -301,7 +300,7 @@ mpdt [OPTIONS] COMMAND [ARGS]...
 mpdt plugin init [PLUGIN_NAME] [OPTIONS]
 
 选项:
-  -t, --template TEXT       模板类型: basic, action, tool, collection, router, plus_command, event_handler, full, adapter, chatter
+  -t, --template TEXT       模板类型: basic, action, tool, command, router, event_handler, full, adapter, chatter
   -a, --author TEXT         作者名称（可从 Git 配置自动获取）
   -l, --license TEXT        开源协议: GPL-v3.0, MIT, Apache-2.0, BSD-3-Clause
   --with-docs              创建文档目录和基础文档文件
@@ -324,10 +323,9 @@ mpdt plugin generate [COMPONENT_TYPE] [COMPONENT_NAME] [PATH] [OPTIONS]
 组件类型:
   action          Action 组件 - 执行具体操作
   tool            Tool 组件 - 可供 AI 调用的工具
-  event           Event Handler 组件 - 事件处理器
+  command         Command 组件 - 命令处理器
+  event_handler   EventHandler 组件 - 事件处理器
   adapter         Adapter 组件 - 平台适配器
-  prompt          Prompt 组件 - 提示词模板
-  plus-command    PlusCommand 组件 - Plus 系统命令
   router          Router 组件 - 路由器
   chatter         Chatter 组件 - 对话处理器
   service         Service 组件 - 服务类
@@ -518,8 +516,7 @@ my_plugin/                   # 插件根目录
 │   │   └── formatter.py
 │   ├── events/              # Event Handler 目录
 │   ├── adapters/            # Adapter 目录
-│   ├── prompts/             # Prompt 目录
-│   ├── plus_commands/       # PlusCommand 目录
+│   ├── commands/            # Command 目录
 │   ├── routers/             # Router 目录
 │   ├── chatters/            # Chatter 目录
 │   ├── services/            # Service 目录
@@ -544,7 +541,7 @@ my_plugin/                   # 插件根目录
 ### ✅ 已完成功能（v0.6.4）
 
 #### 1. ✅ 插件初始化 (`mpdt plugin init`)
-- 支持 10 种模板类型（basic、action、tool、collection、router、plus_command、event_handler、full、adapter、chatter）
+- 支持 9 种模板类型（basic、action、tool、command、router、event_handler、full、adapter、chatter）
 - 交互式问答模式
 - Git 自动初始化和用户信息提取
 - 多种开源协议支持（GPL-v3.0、MIT、Apache-2.0、BSD-3-Clause）
@@ -552,7 +549,7 @@ my_plugin/                   # 插件根目录
 - 自动生成 manifest.json 元数据文件
 
 #### 2. ✅ 组件生成 (`mpdt plugin generate`)
-- 支持 11 种组件类型（action、tool、event、adapter、prompt、plus-command、router、chatter、service、config、collection）
+- 支持 9 种组件类型（action、tool、command、event_handler、adapter、router、chatter、service、config）
 - 所有方法自动生成为异步
 - 基于 libcst 的智能代码解析和注入
 - 自动更新插件主类注册代码
@@ -719,13 +716,11 @@ mofox-plugin-toolkit/
 │   │   ├── tool_template.py
 │   │   ├── event_template.py
 │   │   ├── adapter_template.py
-│   │   ├── prompt_template.py
-│   │   ├── plus_command_template.py
+│   │   ├── plus_command_template.py  # Command 组件模板
 │   │   ├── router_template.py
 │   │   ├── chatter_template.py
 │   │   ├── service_template.py
-│   │   ├── config_template.py
-│   │   └── collection_template.py
+│   │   └── config_template.py
 │   ├── utils/                     # 工具函数
 │   │   ├── code_parser.py         # 代码解析
 │   │   ├── color_printer.py       # 彩色输出
@@ -799,7 +794,7 @@ A: `.mfp` 是 Neo-MoFox 的标准插件格式，本质为 ZIP 压缩包，可直
 A: MPDT 会将 DevBridge 插件注入到主程序，该插件负责监控文件变化并自动热重载目标插件。主程序退出时会自动清理 DevBridge。
 
 ### Q: 支持哪些组件类型？
-A: 支持 11 种组件：action、tool、event、adapter、prompt、plus-command、router、chatter、service、config、collection。
+A: 支持 9 种组件：action、tool、command、event_handler、adapter、router、chatter、service、config。旧别名 plus_command/plus-command 会映射为 command，event 会映射为 event_handler。
 
 ### Q: manifest.json 和 __plugin_meta__ 的区别？
 A: Neo-MoFox 使用 `manifest.json` 作为插件元数据文件，而不是旧版的 `__plugin_meta__` 变量。MPDT 生成的插件使用 manifest.json。

@@ -9,6 +9,7 @@
 - 方法的实现完整性
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -61,8 +62,8 @@ class ComponentValidator(BaseValidator):
         "BaseAdapter": ["name", "description"],
         "Chatter": ["name", "description"],
         "BaseChatter": ["name", "description"],
-        "Collection": ["name", "description"],
-        "BaseCollection": ["name", "description"],
+        "Agent": ["name", "description"],
+        "BaseAgent": ["name", "description"],
         "Service": ["name", "description"],
         "BaseService": ["name", "description"],
         "Router": ["name", "description"],
@@ -80,7 +81,6 @@ class ComponentValidator(BaseValidator):
             "handler_name",
             "adapter_name",
             "chatter_name",
-            "collection_name",
             "service_name",
             "router_name",
             "config_name",
@@ -94,7 +94,6 @@ class ComponentValidator(BaseValidator):
             "handler_description",
             "adapter_description",
             "chatter_description",
-            "collection_description",
             "service_description",
             "router_description",
             "config_description",
@@ -107,12 +106,11 @@ class ComponentValidator(BaseValidator):
     # 格式: {基类名: [必需方法名列表]}
     COMPONENT_REQUIRED_METHODS = {
         "BaseAction": ["execute"],
-        "BaseCommand": ["execute"],
         "BaseTool": ["execute"],
         "BaseEventHandler": ["execute"],
         "BaseAdapter": ["from_platform_message", "get_bot_info"],
         "BaseChatter": ["execute"],
-        "BaseCollection": ["get_contents"],
+        "BaseAgent": ["execute"],
         "BaseRouter": ["register_endpoints"],
         "BaseRouterComponent": ["register_endpoints"],
     }
@@ -144,15 +142,15 @@ class ComponentValidator(BaseValidator):
         },
         "BaseEventHandler": {
             "execute": {
-                "params": [("kwargs", "dict | None")],  # async def execute(self, kwargs: dict | None)
-                "return_type": "tuple[bool, bool, str | None]",
+                "params": [("event_name", "str"), ("params", "dict[str, Any]")],
+                "return_type": "tuple[EventDecision, dict[str, Any]]",
                 "is_async": True,
             },
         },
         "BaseAdapter": {
             "from_platform_message": {
                 "params": [("raw", "Any")],  # async def from_platform_message(self, raw: Any)
-                "return_type": "MessageEnvelope",
+                "return_type": "MessageEnvelope | None",
                 "is_async": True,
             },
             "get_bot_info": {
@@ -163,15 +161,15 @@ class ComponentValidator(BaseValidator):
         },
         "BaseChatter": {
             "execute": {
-                "params": [],  # async def execute(self) -> AsyncGenerator[ChatterResult, None]
+                "params": [],  # async def execute(self)
                 "return_type": "AsyncGenerator",
                 "is_async": True,
             },
         },
-        "BaseCollection": {
-            "get_contents": {
-                "params": [],  # async def get_contents(self)
-                "return_type": "list[str]",
+        "BaseAgent": {
+            "execute": {
+                "params": "variable",  # async def execute(self, *args, **kwargs)
+                "return_type": "tuple[bool, str | dict]",
                 "is_async": True,
             },
         },
@@ -232,11 +230,24 @@ class ComponentValidator(BaseValidator):
         components = self._extract_components_from_plugin(plugin_file, plugin_name)
 
         if not components:
-            self.result.add_warning(
-                "未找到任何组件注册",
-                file_path="plugin.py",
-                suggestion="请在 get_components() 方法中返回组件类列表，例如: return [MyAction, MyTool]",
-            )
+            # 仅通过 configs 属性声明配置类的插件也属于有效组件注册
+            has_configs = False
+            try:
+                parser = CodeParser.from_file(plugin_file)
+                configs_value = parser.find_class_attribute(
+                    base_class="BasePlugin",
+                    attribute_name="configs",
+                )
+                has_configs = isinstance(configs_value, list) and len(configs_value) > 0
+            except Exception:
+                has_configs = False
+
+            if not has_configs:
+                self.result.add_warning(
+                    "未找到任何组件注册",
+                    file_path="plugin.py",
+                    suggestion="请在 get_components() 方法中返回组件类列表，例如: return [MyAction, MyTool]",
+                )
             return self.result
 
         # 验证每个组件
@@ -283,6 +294,29 @@ class ComponentValidator(BaseValidator):
         plugin_class = plugin_classes[0]
         class_name = plugin_class.name.value
 
+        # 检查 @register_plugin 装饰器（Neo-MoFox 依赖它按 manifest.name 查找插件类）
+        has_register_plugin = False
+        for decorator in plugin_class.decorators:
+            decorator_expr = decorator.decorator
+            if isinstance(decorator_expr, cst.Call):
+                decorator_expr = decorator_expr.func
+            if isinstance(decorator_expr, cst.Name) and decorator_expr.value == "register_plugin":
+                has_register_plugin = True
+                break
+            if (
+                isinstance(decorator_expr, cst.Attribute)
+                and decorator_expr.attr.value == "register_plugin"
+            ):
+                has_register_plugin = True
+                break
+
+        if not has_register_plugin:
+            self.result.add_error(
+                f"插件类 {class_name} 缺少 @register_plugin 装饰器",
+                file_path="plugin.py",
+                suggestion="导入 from src.core.components.loader import register_plugin 并在插件类上添加 @register_plugin",
+            )
+
         # 提取类属性
         class_attributes = parser.find_all_class_attributes(base_class="BasePlugin")
 
@@ -299,6 +333,35 @@ class ComponentValidator(BaseValidator):
                 f"插件类 {class_name} 的 plugin_name 属性为空",
                 file_path="plugin.py",
             )
+        else:
+            # plugin_name 必须与 manifest.json 的 name 一致
+            manifest_file = self.plugin_path / "manifest.json"
+            if manifest_file.exists():
+                try:
+                    manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
+                    manifest_name = manifest_data.get("name")
+                    plugin_name_attr = class_attributes["plugin_name"]
+                    if manifest_name and str(manifest_name) != str(plugin_name_attr):
+                        self.result.add_error(
+                            f"插件类 {class_name} 的 plugin_name ('{plugin_name_attr}') "
+                            f"与 manifest.json 的 name ('{manifest_name}') 不一致",
+                            file_path="plugin.py",
+                            suggestion="请确保两者完全一致，否则插件加载时无法找到注册的插件类",
+                        )
+                except (OSError, ValueError, TypeError):
+                    pass
+
+        # 弃用元数据属性检查：版本/描述/作者只应在 manifest.json 中声明
+        for deprecated_attr in ("plugin_version", "plugin_description", "plugin_author"):
+            if deprecated_attr in class_attributes:
+                self.result.add_warning(
+                    f"插件类 {class_name} 声明了已弃用的类属性 {deprecated_attr}",
+                    file_path="plugin.py",
+                    suggestion=(
+                        "Neo-MoFox 会从 manifest.json 注入版本/描述元数据；"
+                        f"请删除插件类上的 {deprecated_attr} 声明"
+                    ),
+                )
 
         # 检查必需的方法：get_components using libcst
         # 检查是否定义了 get_components 方法
@@ -647,6 +710,36 @@ class ComponentValidator(BaseValidator):
                     f"组件 {class_name} 的类属性 {field} 为空",
                     file_path=str(component_file.relative_to(self.plugin_path)),
                 )
+
+        # Neo-MoFox 在注册 Action / Agent 时会强制校验 associated_types 必须为非空 list[str]
+        if base_class in ("BaseAction", "BaseAgent"):
+            if "associated_types" not in class_attributes:
+                self.result.add_error(
+                    f"组件 {class_name} 缺少必需的类属性: associated_types",
+                    file_path=str(component_file.relative_to(self.plugin_path)),
+                    suggestion='在类中添加: associated_types = ["text"]',
+                )
+            else:
+                associated_types = parser.find_class_attribute(
+                    class_name=class_name,
+                    attribute_name="associated_types",
+                )
+                if associated_types is None:
+                    self.result.add_warning(
+                        f"无法静态确认组件 {class_name} 的 associated_types 值，Neo-MoFox 要求其必须为非空 list[str]",
+                        file_path=str(component_file.relative_to(self.plugin_path)),
+                        suggestion='请确保 associated_types 最终为非空 list[str]，例如: associated_types = ["text"]',
+                    )
+                elif (
+                    not isinstance(associated_types, list)
+                    or not associated_types
+                    or any(not isinstance(item, str) or not item.strip() for item in associated_types)
+                ):
+                    self.result.add_error(
+                        f"组件 {class_name} 的 associated_types 必须是非空 list[str]",
+                        file_path=str(component_file.relative_to(self.plugin_path)),
+                        suggestion='例如: associated_types = ["text"]',
+                    )
 
         # 检查必需方法
         required_methods = self.COMPONENT_REQUIRED_METHODS.get(base_class, [])
@@ -1035,16 +1128,55 @@ class ComponentValidator(BaseValidator):
         actual = actual.replace(" ", "")
         expected = expected.replace(" ", "")
 
+        def _normalize_union_syntax(value: str) -> str:
+            """将 Optional[X] / Union[X, Y] 统一成 X|Y 形式。"""
+            if value.startswith("Optional[") and value.endswith("]"):
+                return value[len("Optional[") : -1] + "|None"
+            if value.startswith("Union[") and value.endswith("]"):
+                inner = value[len("Union[") : -1]
+                parts: list[str] = []
+                depth = 0
+                start = 0
+                for idx, char in enumerate(inner):
+                    if char in "[(":
+                        depth += 1
+                    elif char in "])":
+                        depth -= 1
+                    elif char == "," and depth == 0:
+                        parts.append(inner[start:idx])
+                        start = idx + 1
+                parts.append(inner[start:])
+                return "|".join(parts)
+            return value
+
+        def _split_top_level_union(value: str) -> list[str]:
+            parts: list[str] = []
+            depth = 0
+            start = 0
+            for idx, char in enumerate(value):
+                if char in "[(":
+                    depth += 1
+                elif char in "])":
+                    depth -= 1
+                elif char == "|" and depth == 0:
+                    parts.append(value[start:idx])
+                    start = idx + 1
+            parts.append(value[start:])
+            return parts
+
+        actual = _normalize_union_syntax(actual)
+        expected = _normalize_union_syntax(expected)
+
         # 直接比较
         if actual == expected:
             return True
 
-        # 处理可选类型的不同写法
-        # Optional[str] vs str | None
-        if "Optional" in actual or "Optional" in expected:
-            actual = actual.replace("Optional[", "").replace("]", "|None")
-            expected = expected.replace("Optional[", "").replace("]", "|None")
-            if actual == expected:
+        # 联合类型：实际类型是期望联合类型的子集即视为兼容
+        # 例如 MessageEnvelope 兼容 MessageEnvelope | None
+        if "|" in actual or "|" in expected:
+            actual_members = set(_split_top_level_union(actual))
+            expected_members = set(_split_top_level_union(expected))
+            if actual_members == expected_members or actual_members <= expected_members:
                 return True
 
         # 宽松匹配：泛型基类型匹配
@@ -1054,13 +1186,5 @@ class ComponentValidator(BaseValidator):
 
         if actual_base == expected_base:
             return True
-
-        # 处理 Union 和 | 的不同写法
-        if "Union" in actual or "Union" in expected or "|" in actual or "|" in expected:
-            # 简化比较：提取基础类型
-            actual_types = set(re.findall(r"\w+", actual))
-            expected_types = set(re.findall(r"\w+", actual))
-            if actual_types == expected_types:
-                return True
 
         return False

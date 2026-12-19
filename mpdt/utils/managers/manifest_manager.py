@@ -7,8 +7,41 @@ import json
 from pathlib import Path
 from typing import Any
 
+from packaging.version import InvalidVersion, Version
+
+from ..component_types import normalize_component_type, normalize_template_type
+
 # 允许的插件分类
 ALLOWED_CATEGORIES = ("tool", "chat", "fun", "information", "moderation")
+
+# Neo-MoFox 当前 PLUGIN_API_VERSIONS 中的合法 API 模块名
+KNOWN_API_MODULES = frozenset(
+    {
+        "action_api",
+        "adapter_api",
+        "agent_api",
+        "chat_api",
+        "command_api",
+        "config_api",
+        "database_api",
+        "event_api",
+        "llm_api",
+        "log_api",
+        "media_api",
+        "message_api",
+        "permission_api",
+        "person_api",
+        "plugin_api",
+        "prompt_api",
+        "request_inspector_api",
+        "router_api",
+        "send_api",
+        "service_api",
+        "storage_api",
+        "stream_api",
+        "tool_api",
+    }
+)
 
 
 class ManifestManager:
@@ -111,6 +144,8 @@ class ManifestManager:
             "include": template_components,
             "entry_point": "plugin.py",
             "min_core_version": "1.0.0",
+            "python_dependencies": [],
+            "dependencies_required": True,
             **kwargs,
         }
 
@@ -133,6 +168,8 @@ class ManifestManager:
         Returns:
             是否成功
         """
+        component_type = normalize_component_type(component_type)
+
         manifest = self.load()
         if manifest is None:
             return False
@@ -144,7 +181,7 @@ class ManifestManager:
         for item in include_list:
             if (
                 item.get("component_name") == component_name
-                and item.get("component_type") == component_type
+                and normalize_component_type(item.get("component_type", "")) == component_type
             ):
                 # 组件已存在，更新依赖
                 if dependencies is not None:
@@ -174,6 +211,8 @@ class ManifestManager:
         Returns:
             是否成功
         """
+        component_type = normalize_component_type(component_type)
+
         manifest = self.load()
         if manifest is None:
             return False
@@ -187,7 +226,7 @@ class ManifestManager:
             for item in include_list
             if not (
                 item.get("component_name") == component_name
-                and item.get("component_type") == component_type
+                and normalize_component_type(item.get("component_type", "")) == component_type
             )
         ]
 
@@ -218,8 +257,11 @@ class ManifestManager:
         if component_type is None:
             return include_list
 
+        normalized_type = normalize_component_type(component_type)
         return [
-            item for item in include_list if item.get("component_type") == component_type
+            item
+            for item in include_list
+            if normalize_component_type(item.get("component_type", "")) == normalized_type
         ]
 
     def update_version(self, new_version: str) -> None:
@@ -316,8 +358,66 @@ class ManifestManager:
                         continue
                     if "component_type" not in item:
                         errors.append(f"include[{idx}] 缺少 component_type 字段")
+                    elif not isinstance(item["component_type"], str) or not item["component_type"].strip():
+                        errors.append(f"include[{idx}].component_type 必须是非空字符串")
                     if "component_name" not in item:
                         errors.append(f"include[{idx}] 缺少 component_name 字段")
+                    elif not isinstance(item["component_name"], str) or not item["component_name"].strip():
+                        errors.append(f"include[{idx}].component_name 必须是非空字符串")
+                    if "dependencies" in item and not isinstance(item["dependencies"], list):
+                        errors.append(f"include[{idx}].dependencies 必须是列表")
+
+        # 验证 api_version（字符串或按 API 模块声明的对象）
+        if "api_version" in manifest and manifest["api_version"]:
+            api_version = manifest["api_version"]
+            if isinstance(api_version, str):
+                try:
+                    Version(api_version)
+                except InvalidVersion:
+                    errors.append(f"api_version 版本号格式无效: {api_version}")
+            elif isinstance(api_version, dict):
+                if not api_version:
+                    errors.append("api_version 不能为空对象")
+                for api_name, version in api_version.items():
+                    if not isinstance(api_name, str) or not api_name.strip():
+                        errors.append("api_version 的 API 模块名必须是非空字符串")
+                        continue
+                    if api_name not in KNOWN_API_MODULES:
+                        errors.append(f"api_version.{api_name}: 声明了未知的 API 模块")
+                        continue
+                    if not isinstance(version, str) or not version.strip():
+                        errors.append(f"api_version.{api_name} 必须是非空版本字符串")
+                        continue
+                    try:
+                        Version(version)
+                    except InvalidVersion:
+                        errors.append(f"api_version.{api_name} 版本号格式无效: {version}")
+            else:
+                errors.append("api_version 必须是字符串或对象")
+
+        # 验证 min_core_version
+        if "min_core_version" in manifest and manifest["min_core_version"]:
+            min_core_version = manifest["min_core_version"]
+            if not isinstance(min_core_version, str):
+                errors.append("min_core_version 必须是字符串")
+            else:
+                try:
+                    Version(min_core_version)
+                except InvalidVersion:
+                    errors.append(f"min_core_version 版本号格式无效: {min_core_version}")
+
+        # 验证 python_dependencies / dependencies_required
+        if "python_dependencies" in manifest:
+            python_dependencies = manifest["python_dependencies"]
+            if not isinstance(python_dependencies, list) or any(
+                not isinstance(item, str) for item in python_dependencies
+            ):
+                errors.append("python_dependencies 必须是字符串列表")
+
+        if "dependencies_required" in manifest and not isinstance(
+            manifest["dependencies_required"], bool
+        ):
+            errors.append("dependencies_required 必须是布尔值")
 
         return len(errors) == 0, errors
 
@@ -330,6 +430,8 @@ class ManifestManager:
         Returns:
             组件列表
         """
+        template = normalize_template_type(template)
+
         template_components = {
             "basic": [
                 {"component_type": "config", "component_name": "config", "dependencies": []}
@@ -350,18 +452,10 @@ class ManifestManager:
                     "dependencies": [],
                 },
             ],
-            "collection": [
+            "command": [
                 {"component_type": "config", "component_name": "config", "dependencies": []},
                 {
-                    "component_type": "collection",
-                    "component_name": "example_collection",
-                    "dependencies": [],
-                },
-            ],
-            "plus_command": [
-                {"component_type": "config", "component_name": "config", "dependencies": []},
-                {
-                    "component_type": "plus_command",
+                    "component_type": "command",
                     "component_name": "example_command",
                     "dependencies": [],
                 },
@@ -411,12 +505,7 @@ class ManifestManager:
                     "dependencies": [],
                 },
                 {
-                    "component_type": "collection",
-                    "component_name": "example_collection",
-                    "dependencies": [],
-                },
-                {
-                    "component_type": "plus_command",
+                    "component_type": "command",
                     "component_name": "example_command",
                     "dependencies": [],
                 },

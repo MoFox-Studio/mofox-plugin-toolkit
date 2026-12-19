@@ -36,11 +36,9 @@ class DevBridgePlugin(BasePlugin):
     """
 
     plugin_name = "dev_bridge"
-    plugin_description = "开发模式桥接插件，提供文件监控和热重载功能"
-    plugin_version = "1.0.0"
 
     configs: list = []
-    dependent_components: list[str] = []
+    dependencies: list[str] = []
 
     def __init__(self, config=None):
         super().__init__(config)
@@ -178,7 +176,7 @@ class DevBridgePlugin(BasePlugin):
         # 复制新文件
         shutil.copytree(source_path, target_path)
 
-    async def on_plugin_unload(self):
+    async def on_plugin_unloaded(self):
         """插件卸载时停止文件监控"""
         # 停止文件监控
         if self._file_watcher:

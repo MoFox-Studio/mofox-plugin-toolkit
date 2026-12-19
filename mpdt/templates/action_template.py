@@ -25,6 +25,9 @@ class {class_name}(BaseAction):
     name = "{component_name}"
     description = "{description}"
 
+    # 需要的内容类型（Neo-MoFox 要求为非空 list[str]，例如 text/emoji/image）
+    associated_types: list[str] = ["text"]
+
     # 可选：指定允许使用此 Action 的 chatter
     # chatter_allow: list[str] = ["your_chatter_name"]
 
